@@ -1,0 +1,14 @@
+seed: 42
+data_dir: data/celeba/img_align_celeba/img_align_celeba  # adjust to your path
+max_images: 100        # small random subset for a short run for prototype purpose - 100 or else 20000
+image_size: 64         
+batch_size: 16         # small values for short run for Prototype Purpose  - 16 or else 64
+nz: 100                  # latent vector size
+ngf: 64                  # generator base width
+ndf: 64                  # discriminator base width
+epochs: 2                # small values for short run for Prototype Purpose  - 2 or else 15
+lr: 0.0002
+beta1: 0.5
+num_workers: 0           # 0 is safest on Windows
+checkpoint_dir: checkpoints
+sample_dir: samples
