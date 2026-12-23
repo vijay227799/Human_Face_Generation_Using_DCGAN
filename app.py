@@ -1,47 +1,51 @@
-import streamlit as st
-import torch
-from torchvision.utils import make_grid, save_image
-import torchvision.transforms as transforms
-from PIL import Image
-import numpy as np
 import os
 
-# Define Generator class to load the model
-class Generator(torch.nn.Module):
-    def __init__(self):
-        super(Generator, self).__init__()
-        self.model = torch.nn.Sequential(
-            torch.nn.ConvTranspose2d(100, 512, 4, 1, 0),
-            torch.nn.BatchNorm2d(512),
-            torch.nn.ReLU(True),
-            torch.nn.ConvTranspose2d(512, 256, 4, 2, 1),
-            torch.nn.BatchNorm2d(256),
-            torch.nn.ReLU(True),
-            torch.nn.ConvTranspose2d(256, 128, 4, 2, 1),
-            torch.nn.BatchNorm2d(128),
-            torch.nn.ReLU(True),
-            torch.nn.ConvTranspose2d(128, 64, 4, 2, 1),
-            torch.nn.BatchNorm2d(64),
-            torch.nn.ReLU(True),
-            torch.nn.ConvTranspose2d(64, 3, 4, 2, 1),
-            torch.nn.Tanh()
-        )
+import numpy as np
+import streamlit as st
+import torch
 
-    def forward(self, x):
-        return self.model(x)
+from src.models import Generator
 
-# Load trained model
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-generator = Generator().to(device)
-generator.load_state_dict(torch.load('models/generator.pth', map_location=device))
-generator.eval()
+CHECKPOINT_PATH = "checkpoints/generator_latest.pt"
+NZ = 100   # must match nz in configs/config.yaml
+NGF = 64   # must match ngf in configs/config.yaml
 
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+@st.cache_resource
+def load_generator(path):
+    """Load the trained generator once and reuse it across button clicks."""
+    if not os.path.exists(path):
+        return None
+    G = Generator(nz=NZ, ngf=NGF).to(device)
+    G.load_state_dict(torch.load(path, map_location=device))
+    G.eval()
+    return G
+
+
+def to_uint8_image(img):
+    """Convert a generator output tensor (C, H, W) in [-1, 1] to a uint8 HWC array."""
+    img = (img.clamp(-1, 1) + 1) / 2                 # [-1, 1] -> [0, 1]
+    img = (img * 255).round().to(torch.uint8)
+    return img.permute(1, 2, 0).cpu().numpy()        # CHW -> HWC
+
+
+st.set_page_config(page_title="DCGAN Face Generator")
 st.title("Human Face Generation with DCGAN")
 
+generator = load_generator(CHECKPOINT_PATH)
+
+if generator is None:
+    st.error(
+        f"No trained model found at `{CHECKPOINT_PATH}`.\n\n"
+        "Train the model first from the project root:\n"
+        "`python -m src.train --config configs/config.yaml`"
+    )
+    st.stop()
+
 if st.button("Generate a Face"):
-    noise = torch.randn(1, 100, 1, 1, device=device)
-    with torch.no_grad():
-        generated_img = generator(noise)
-    grid = make_grid(generated_img, nrow=1, normalize=True)
-    np_img = grid.permute(1, 2, 0).cpu().numpy()
-    st.image(np_img, caption="Generated Human Face", use_column_width=True)
+    with torch.inference_mode():
+        noise = torch.randn(1, NZ, device=device)
+        fake = generator(noise)[0]
+    st.image(to_uint8_image(fake), caption="Generated face (64x64, DCGAN)", width=256)

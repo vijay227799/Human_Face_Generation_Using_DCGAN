@@ -1,0 +1,7 @@
+data/
+checkpoints/
+samples/
+__pycache__/
+*.pyc
+*.pth
+*.pt
